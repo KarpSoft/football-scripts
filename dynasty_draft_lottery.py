@@ -1,35 +1,59 @@
 import random
+from datetime import date
+from pathlib import Path
 
 # Lottery weights, matched by position after sorting teams by points
 # (index 0 = fewest points = most tickets).
 WEIGHTS = [35, 22, 15, 10, 7, 5, 4, 2]
 
-NUM_TEAMS = len(WEIGHTS)
+# Number of times the lottery is drawn; the final draw is the official result.
+NUM_DRAWS = 10
 
+# Non-playoff teams and their point totals. Edit these.
+TEAMS = [
+    ("lakarp", 1597.82),
+    ("jinger", 1631.9),
+    ("manting", 1749.2),
+    ("sarunachalam", 1778.32),
+    ("malachitony", 1832.62),
+    ("K****", 1890.58),
+    ("Vulminous", 2000.08),
+    ("sanjohnsilvers", 2119.48),
+]
 
-def prompt_for_teams(n):
-    """Ask for n team names and point totals. Returns a list of (name, points)."""
-    entries = []
-    print(f"\nEnter the {n} non-playoff teams and their point totals.\n")
-    for i in range(1, n + 1):
-        name = input(f"Team {i} name: ").strip()
-        while not name:
-            name = input(f"Team {i} name (can't be blank): ").strip()
+OUTPUT_DIR = Path("draft_orders")
 
-        while True:
-            raw = input(f"  {name} points: ").strip()
-            try:
-                points = float(raw)
-                break
-            except ValueError:
-                print("  Please enter a number.")
+def write_draft_order_md(result, ordered, weights, output_dir=OUTPUT_DIR):
+    """Write the final draft order to <output_dir>/<current year>_draft_order.md."""
+    total = sum(weights)
+    points = {name: pts for name, pts in ordered}
+    tickets = {name: w for (name, _), w in zip(ordered, weights)}
 
-        entries.append((name, points))
-    return entries
+    today = date.today()
+    output_dir = Path(output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    path = output_dir / f"{today.year}_draft_order.md"
 
+    lines = [
+        f"# {today.year} Draft Order ({today.isoformat()})",
+        "",
+        "## Final Draft Order",
+        "",
+        "| Pick | Team | Points | Tickets | Odds at #1 |",
+        "|------|------|--------|---------|------------|",
+    ]
+    for pick_num, team in result:
+        w = tickets[team]
+        lines.append(
+            f"| {pick_num} | {team} | {points[team]:g} | {w} | {100 * w / total:.1f}% |"
+        )
+    lines.append("")
+
+    path.write_text("\n".join(lines), encoding="utf-8")
+    return path
 
 def order_teams(entries):
-    """Sort by points, least to greatest. Ties keep the order they were entered."""
+    """Sort by points, least to greatest. Ties keep the order they appear in TEAMS."""
     return sorted(entries, key=lambda e: e[1])
 
 
@@ -62,19 +86,48 @@ def run_lottery(teams, weights):
 
     return draft_order
 
+def dramatic_reveal(result):
+    """Reveal the draft order from the last pick up to #1, one pick per Enter press."""
+    print("\n=== THE FINAL DRAFT ORDER ===")
+    print("Press Enter to reveal each pick, starting from the end...\n")
+
+    for pick_num, team in reversed(result):
+        input()
+        print(f"  Pick #{pick_num}:  {team}")
+
+    print("\nAnd that's the order!\n")
+
+
+def print_draft_order(result):
+    print(f"{'Pick #':<10}{'Team'}")
+    print("-" * 40)
+    for pick_num, team in result:
+        print(f"{pick_num:<10}{team}")
+    print()
+
 
 if __name__ == "__main__":
-    entries = prompt_for_teams(NUM_TEAMS)
-    ordered = order_teams(entries)
+    if len(TEAMS) != len(WEIGHTS):
+        raise ValueError(
+            f"TEAMS has {len(TEAMS)} entries but WEIGHTS has {len(WEIGHTS)}; they must match."
+        )
+
+    ordered = order_teams(TEAMS)
     team_names = [name for name, _ in ordered]
 
     print("\n=== LOTTERY ODDS (chance at the #1 overall pick) ===\n")
     print_odds_table(ordered, WEIGHTS)
 
-    print("=== DRAWING FULL DRAFT ORDER ===\n")
-    result = run_lottery(team_names, WEIGHTS)
+    # Run the lottery NUM_DRAWS times; only the last result counts.
+    result = None
+    for draw in range(1, NUM_DRAWS + 1):
+        result = run_lottery(team_names, WEIGHTS)
+        if draw < NUM_DRAWS:
+            print(f"Draw {draw}/{NUM_DRAWS} complete")
 
-    print(f"{'Pick #':<10}{'Team'}")
-    print("-" * 40)
-    for pick_num, team in result:
-        print(f"{pick_num:<10}{team}")
+    print(f"Draw {NUM_DRAWS}/{NUM_DRAWS} complete. This one counts!")
+
+    dramatic_reveal(result)
+
+    path = write_draft_order_md(result, ordered, WEIGHTS)
+    print(f"Saved to {path}")
