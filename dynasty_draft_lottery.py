@@ -21,23 +21,27 @@ TEAMS = [
     ("sanjohnsilvers", 2119.48),
 ]
 
-OUTPUT_DIR = Path("draft_orders")
+OUTPUT_FILE = Path("draft_order_history.md")
 
-def write_draft_order_md(result, ordered, weights, output_dir=OUTPUT_DIR):
-    """Write the final draft order to <output_dir>/<current year>_draft_order.md."""
+def write_draft_order_md(result, ordered, weights, path=OUTPUT_FILE):
+    """Append this run's draft order to a single history file, under a section titled with the year."""
     total = sum(weights)
     points = {name: pts for name, pts in ordered}
     tickets = {name: w for (name, _), w in zip(ordered, weights)}
 
     today = date.today()
-    output_dir = Path(output_dir)
-    output_dir.mkdir(parents=True, exist_ok=True)
-    path = output_dir / f"{today.year}_draft_order.md"
+    path = Path(path)
 
-    lines = [
-        f"# {today.year} Draft Order ({today.isoformat()})",
+    lines = []
+
+    # Brand-new file: add a title at the top.
+    if not path.exists() or path.stat().st_size == 0:
+        lines += ["# Draft Order History", ""]
+
+    lines += [
+        f"## {today.year}",
         "",
-        "## Final Draft Order",
+        f"*Lottery run on {today.isoformat()}*",
         "",
         "| Pick | Team | Points | Tickets | Odds at #1 |",
         "|------|------|--------|---------|------------|",
@@ -49,7 +53,9 @@ def write_draft_order_md(result, ordered, weights, output_dir=OUTPUT_DIR):
         )
     lines.append("")
 
-    path.write_text("\n".join(lines), encoding="utf-8")
+    with path.open("a", encoding="utf-8") as f:
+        f.write("\n".join(lines) + "\n")
+
     return path
 
 def order_teams(entries):
